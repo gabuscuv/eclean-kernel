@@ -79,3 +79,111 @@ class Kernel(object):
     def __repr__(self) -> str:
         return f'Kernel(version={repr(self.version)}, ' \
             f'layout={repr(self.layout)})'
+
+def deduplicate_kernels(
+    kernels: typing.Iterable[Kernel],
+) -> typing.List[Kernel]:
+    result: typing.List[Kernel] = []
+
+    for kernel in kernels:
+        kernel_images = {
+            f.path.resolve()
+            for f in kernel.all_files
+            if isinstance(f, KernelImage)
+        }
+
+        match = None
+
+        for existing in result:
+            existing_images = {
+                f.path.resolve()
+                for f in existing.all_files
+                if isinstance(f, KernelImage)
+            }
+
+            # Actual kernel image is our strongest identity.
+            if kernel_images and kernel_images & existing_images:
+                match = existing
+                break
+
+            # Modules-only entries can be deduplicated by their
+            # actual module file paths.
+            if not kernel_images and not existing_images:
+                kernel_files = {
+                    f.path.resolve() for f in kernel.all_files
+                }
+                existing_files = {
+                    f.path.resolve() for f in existing.all_files
+                }
+
+                if kernel_files and kernel_files & existing_files:
+                    match = existing
+                    break
+
+        if match is None:
+            result.append(kernel)
+            continue
+
+        existing_paths = {
+            f.path.resolve() for f in match.all_files
+        }
+
+        match.all_files.extend(
+            f for f in kernel.all_files
+            if f.path.resolve() not in existing_paths
+        )
+
+    return result
+
+def find_kernels(
+    layouts: typing.Iterable[Layout],
+    exclusions: typing.Container[KernelFileType] = (),
+) -> typing.List[Kernel]:
+
+    kernels: typing.List[Kernel] = []
+
+    for layout in layouts:
+        logging.debug('Discovering kernels using %s', layout)
+
+        kernels.extend(
+            layout.find_kernels(exclusions=exclusions)
+        )
+
+    return deduplicate_kernels(kernels)
+
+def merge_module_kernels(
+    kernels: typing.List[Kernel],
+) -> typing.List[Kernel]:
+
+    result = [
+        k for k in kernels
+        if k.layout != "modules-only"
+    ]
+
+    modules_only = [
+        k for k in kernels
+        if k.layout == "modules-only"
+    ]
+
+    for module_kernel in modules_only:
+        matches = [
+            k for k in result
+            if k.real_kv == module_kernel.version
+        ]
+
+        if matches:
+            for kernel in matches:
+                existing = {
+                    f.path.resolve()
+                    for f in kernel.all_files
+                }
+
+                kernel.all_files.extend(
+                    f for f in module_kernel.all_files
+                    if f.path.resolve() not in existing
+                )
+        else:
+            result.append(module_kernel)
+
+    return result
+

@@ -16,6 +16,7 @@ from pathlib import Path
 from ecleankernel import __version__
 from ecleankernel.bootloader import Bootloader, BootloaderNotFound
 from ecleankernel.file import KernelImage, KernelFileType
+from ecleankernel.kernel import merge_module_kernels
 from ecleankernel.layout import Layout, LayoutNotFound
 from ecleankernel.process import get_removal_list, get_removable_files
 
@@ -205,19 +206,26 @@ def main(argv: typing.List[str]) -> int:
                   .read_internal_version())
             return 0
 
+        layouts_found: typing.List[Layout] = []
+
         for layout_cls in layouts:
-            if args.layout in ('auto', layout_cls.name):
-                try:
-                    layout = layout_cls(root=args.root)
-                    break
-                except LayoutNotFound as e:
-                    logging.debug(f'Layout failed: {layout_cls}; '
-                                  f'exception: {e}')
-        else:
-            # auto should never fail -- std always succeeds
-            assert args.layout != 'auto'
+            if args.layout not in ('auto', layout_cls.name):
+                continue
+            
+            try:
+                layouts_found.append(layout_cls(root=args.root))
+            except LayoutNotFound as e:
+                logging.debug(
+                    'Layout failed: %s; exception: %s',
+                    layout_cls,
+                    e,
+                )
+
+        if not layouts_found:
+            if args.layout == 'auto':
+                raise RuntimeError('No suitable layout found')
+
             argp.error(f'Invalid layout: {args.layout}')
-        logging.debug(f'Layout: {layout}')
 
         bootloader: typing.Optional[Bootloader] = None
         for bootloader_cls in bootloaders:
@@ -233,7 +241,13 @@ def main(argv: typing.List[str]) -> int:
         logging.debug(f'Bootloader: {bootloader}')
 
         try:
-            kernels = layout.find_kernels(exclusions=exclusions)
+            kernels = merge_module_kernels(
+                [
+                    kernel
+                    for layout in layouts_found
+                    for kernel in layout.find_kernels(exclusions=exclusions)
+                ]
+            )
 
             if args.list_kernels:
                 ordered = sorted(kernels,
