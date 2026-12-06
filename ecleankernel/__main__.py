@@ -23,6 +23,7 @@ from ecleankernel.bootloader.grub import GRUB
 from ecleankernel.bootloader.grub2 import GRUB2
 from ecleankernel.bootloader.lilo import LILO
 from ecleankernel.bootloader.yaboot import Yaboot
+from ecleankernel.bootloader.limine import Limine
 from ecleankernel.bootloader.symlinks import Symlinks
 from ecleankernel.layout.blspec import BlSpecLayout
 from ecleankernel.layout.std import StdLayout
@@ -63,7 +64,7 @@ as root, or preferably mount /boot before using it.'''
 def main(argv: typing.List[str]) -> int:
     kernel_parts = [x.value for x in KernelFileType.__members__.values()]
     bootloaders: typing.List[typing.Type[Bootloader]] = [
-        LILO, GRUB2, GRUB, Yaboot, Symlinks]
+        LILO, GRUB2, GRUB, Yaboot, Limine, Symlinks]
     layouts: typing.List[typing.Type[Layout]] = [
         BlSpecLayout, StdLayout]
     sorts = [MTimeSort, VersionSort]

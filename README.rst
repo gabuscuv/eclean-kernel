@@ -105,7 +105,8 @@ are supported (and looked up in the following order):
 1. lilo,
 2. grub2,
 3. grub,
-4. yaboot.
+4. yaboot,
+5. limine.
 
 There is also a pseudo-bootloader module called *symlinks* which assumes files
 symlinked to ``/boot/PREFIX`` and ``/boot/PREFIX.old`` are used.
